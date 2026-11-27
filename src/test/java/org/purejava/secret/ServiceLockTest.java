@@ -25,17 +25,14 @@ class ServiceLockTest {
         String message) {
 
         return switch (result) {
-            case DBusMessageHandler.DBusResult.Success<T> success ->
-                success.value();
+            case DBusMessageHandler.DBusResult.Success<T> success -> success.value();
 
-            case DBusMessageHandler.DBusResult.Failure<T> failure ->
-                fail(message, failure.error());
+            case DBusMessageHandler.DBusResult.Failure<T> failure -> fail(message, failure.error());
         };
     }
 
-    private static final String NAME = "TESTLock";
-    private static final String COLLECTION_PATH =
-        "/org/freedesktop/secrets/collection/TESTLock";
+    private static final String LABEL = "TESTLock";
+    private static final String NAME = "testlock";
 
     private Context context;
 
@@ -49,7 +46,7 @@ class ServiceLockTest {
     @DisplayName("Create collection, lock and unlock it")
         // This collection should be created with an empty password.
     void createCollectionAndLock() {
-        var properties = Collection.createProperties(NAME);
+        var properties = Collection.createProperties(LABEL);
         var createCollectionResult = requireSuccess(
             context.service.createCollection(properties, ""),
             "Failed to create collection"
@@ -59,17 +56,21 @@ class ServiceLockTest {
         assertEquals("/", collectionPath.getPath());
         DBusPath promptResult =
             Util.promptAndGetResultAsDBusPath(collectionPrompt);
-        assertEquals(COLLECTION_PATH, promptResult.getPath());
-        var myCollection = new Collection(
-            new DBusPath(Static.DBusPath.COLLECTION + "/" + NAME)
-        );
+        var provider = SecretServiceProvider.detect();
+        switch (provider) {
+            case KWALLET, GNOME_KEYRING ->
+                assertEquals(Static.DBusPath.COLLECTION + "/" + LABEL, promptResult.getPath());
+            case OO7 -> assertEquals(Static.DBusPath.COLLECTION + "/" + NAME, promptResult.getPath());
+            default -> fail("Unsupported Secret Service provider");
+        }
+        var myCollection = new Collection(promptResult);
         boolean initiallyLocked = requireSuccess(
             myCollection.isLocked(),
             "Failed to determine initial collection lock state"
         );
         assertFalse(initiallyLocked);
         List<DBusPath> toLock = new ArrayList<>();
-        toLock.add(new DBusPath(COLLECTION_PATH));
+        toLock.add(promptResult);
         requireSuccess(
             context.service.lock(toLock),
             "Failed to lock collection"
@@ -84,18 +85,29 @@ class ServiceLockTest {
             "Failed to unlock collection"
         );
         DBusPath unlockPrompt = unlockResult.b;
-        if (ExpectedDesktop.isDesktop("KDE")) {
-            assertNotEquals("/", unlockPrompt.getPath());
-            var unlocked =
-                Util.promptAndGetResultAsArrayList(unlockPrompt);
-            assertFalse(unlocked.isEmpty());
-            assertEquals(
-                COLLECTION_PATH,
-                unlocked.getFirst().getPath()
-            );
-        }
-        if (ExpectedDesktop.isDesktop("GNOME")) {
-            assertEquals("/", unlockPrompt.getPath());
+        switch (provider) {
+            case KWALLET -> {
+                assertNotEquals("/", unlockPrompt.getPath());
+                var unlocked =
+                    Util.promptAndGetResultAsArrayList(unlockPrompt);
+                assertFalse(unlocked.isEmpty());
+                assertEquals(
+                    Static.DBusPath.COLLECTION + "/" + LABEL,
+                    unlocked.getFirst().getPath()
+                );
+            }
+            case OO7 -> {
+                assertNotEquals("/", unlockPrompt.getPath());
+                var unlocked =
+                    Util.promptAndGetResultAsArrayList(unlockPrompt);
+                assertFalse(unlocked.isEmpty());
+                assertEquals(
+                    Static.DBusPath.COLLECTION + "/" + NAME,
+                    unlocked.getFirst().getPath()
+                );
+            }
+            case GNOME_KEYRING -> assertEquals("/", unlockPrompt.getPath());
+            default -> fail("Unsupported Secret Service provider");
         }
         DBusPath deletePrompt = requireSuccess(
             myCollection.delete(),

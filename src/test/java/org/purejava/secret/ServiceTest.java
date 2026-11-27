@@ -26,18 +26,14 @@ class ServiceTest {
         String message) {
 
         return switch (result) {
-            case DBusMessageHandler.DBusResult.Success<T> success ->
-                success.value();
+            case DBusMessageHandler.DBusResult.Success<T> success -> success.value();
 
-            case DBusMessageHandler.DBusResult.Failure<T> failure ->
-                fail(message, failure.error());
+            case DBusMessageHandler.DBusResult.Failure<T> failure -> fail(message, failure.error());
         };
     }
 
-    private static final String NAME = "TESTmyCollectionEmptyPassword";
-
-    private static final String COLLECTION_PATH =
-        "/org/freedesktop/secrets/collection/TESTmyCollectionEmptyPassword";
+    private static final String LABEL = "TESTmyCollectionEmptyPassword";
+    private static final String NAME = "testmycollectionemptypassword";
 
     private Context context;
 
@@ -103,9 +99,20 @@ class ServiceTest {
         DBusPath collectionPath = createCollectionResult.a;
         DBusPath collectionPrompt = createCollectionResult.b;
         assertEquals("/", collectionPath.getPath());
-        var result =
-            Util.promptAndGetResultAsDBusPath(collectionPrompt);
-        assertEquals("/", result.getPath());
+        var provider = SecretServiceProvider.detect();
+        switch (provider) {
+            case KWALLET, GNOME_KEYRING -> {
+                var result =
+                    Util.promptAndGetResultAsDBusPath(collectionPrompt);
+                assertEquals("/", result.getPath());
+            }
+            case OO7 -> {
+                var result =
+                    Util.promptAndGetResultAsArrayList(collectionPrompt);
+                assertTrue(result.isEmpty());
+            }
+            default -> fail("Unsupported Secret Service provider");
+        }
     }
 
     @Test
@@ -118,7 +125,7 @@ class ServiceTest {
             handlerCalled.set(true);
             handlerCollectionPath[0] = collection;
         });
-        var properties = Collection.createProperties(NAME);
+        var properties = Collection.createProperties(LABEL);
         var createCollectionResult = requireSuccess(
             context.service.createCollection(properties, ""),
             "Failed to create collection"
@@ -128,22 +135,33 @@ class ServiceTest {
         assertEquals("/", collectionPath.getPath());
         DBusPath promptResult =
             Util.promptAndGetResultAsDBusPath(collectionPrompt);
-        assertEquals(COLLECTION_PATH, promptResult.getPath());
-        var myCollection = new Collection(
-            new DBusPath(Static.DBusPath.COLLECTION + "/" + NAME)
-        );
+        var provider = SecretServiceProvider.detect();
+        switch (provider) {
+            case KWALLET, GNOME_KEYRING ->
+                assertEquals(Static.DBusPath.COLLECTION + "/" + LABEL, promptResult.getPath());
+            case OO7 -> assertEquals(Static.DBusPath.COLLECTION + "/" + NAME, promptResult.getPath());
+            default -> fail("Unsupported Secret Service provider");
+        }
+        var myCollection = new Collection(promptResult);
         Thread.sleep(200);
         assertTrue(handlerCalled.get());
         assertNotNull(handlerCollectionPath[0]);
-        assertEquals(
-            COLLECTION_PATH,
-            handlerCollectionPath[0].getPath()
-        );
+        switch (provider) {
+            case KWALLET, GNOME_KEYRING -> assertEquals(
+                Static.DBusPath.COLLECTION + "/" + LABEL,
+                handlerCollectionPath[0].getPath()
+            );
+            case OO7 -> assertEquals(
+                Static.DBusPath.COLLECTION + "/" + NAME,
+                handlerCollectionPath[0].getPath()
+            );
+            default -> fail("Unsupported Secret Service provider");
+        }
         String label = requireSuccess(
             myCollection.getLabel(),
             "Failed to retrieve collection label"
         );
-        assertEquals(NAME, label);
+        assertEquals(LABEL, label);
         String newLabel = "testlabel";
         myCollection.setLabel(newLabel);
         label = requireSuccess(
