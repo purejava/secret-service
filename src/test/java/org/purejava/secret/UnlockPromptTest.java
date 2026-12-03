@@ -44,7 +44,9 @@ class UnlockPromptTest {
 
     @Test
     @DisplayName("Create collection, lock and unlock it, but dismiss the prompt")
-        // This collection should be created with a password.
+        // This collection should be created with a password
+        // and the following unlock prompt shoud be dismissed.
+        // On KDE it comes up again and should then be confirmed.
     void createCollectionAndTestPrompt() {
         var properties = Collection.createProperties(LABEL);
         var createCollectionResult = requireSuccess(
@@ -92,6 +94,17 @@ class UnlockPromptTest {
             case KWALLET -> {
                 assertFalse(unlocked.isEmpty());
                 assertEquals("/", unlocked.getFirst().getPath());
+                // Unlock again; otherwise the collection cannot be deleted
+                unlockResult = requireSuccess(
+                    context.service.unlock(toLock),
+                    "Failed to unlock collection"
+                );
+                unlockPrompt = unlockResult.b;
+                assertNotEquals("/", unlockPrompt.getPath());
+                unlocked =
+                    Util.promptAndGetResultAsArrayList(unlockPrompt);
+                assertFalse(unlocked.isEmpty());
+                assertEquals(Static.DBusPath.COLLECTION + "/" + LABEL, unlocked.getFirst().getPath());
             }
             case OO7 -> {
                 assertFalse(unlocked.isEmpty());
