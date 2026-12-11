@@ -1,4 +1,4 @@
-package org.purejava.secret;
+package org.purejava.   secret;
 
 import org.freedesktop.dbus.DBusPath;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,8 +31,8 @@ class UnlockPromptTest {
         };
     }
 
-    private static final String LABEL = "TESTPromtGivePWandDismissLater";
-    private static final String NAME = "testpromtgivepwanddismisslater";
+    private static final String LABEL = "TESTPromptGivePWandDismissLater";
+    private static final String NAME = "testpromptgivepwanddismisslater";
 
     private Context context;
 
@@ -46,7 +46,7 @@ class UnlockPromptTest {
     @DisplayName("Create collection, lock and unlock it, but dismiss the prompt")
         // This collection should be created with a password
         // and the following unlock prompt shoud be dismissed.
-        // On KDE it comes up again and should then be confirmed.
+        // On kwalletd and oo7 it comes up again and should then be confirmed.
     void createCollectionAndTestPrompt() {
         var properties = Collection.createProperties(LABEL);
         var createCollectionResult = requireSuccess(
@@ -107,6 +107,16 @@ class UnlockPromptTest {
                 assertEquals(Static.DBusPath.COLLECTION + "/" + LABEL, unlocked.getFirst().getPath());
             }
             case OO7 -> {
+                assertTrue(unlocked.isEmpty());
+                // Unlock again; otherwise the collection cannot be deleted
+                unlockResult = requireSuccess(
+                    context.service.unlock(toLock),
+                    "Failed to unlock collection"
+                );
+                unlockPrompt = unlockResult.b;
+                assertNotEquals("/", unlockPrompt.getPath());
+                unlocked =
+                    Util.promptAndGetResultAsArrayList(unlockPrompt);
                 assertFalse(unlocked.isEmpty());
                 assertEquals(Static.DBusPath.COLLECTION + "/" + NAME, unlocked.getFirst().getPath());
             }
